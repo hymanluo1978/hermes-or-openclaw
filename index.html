@@ -1,0 +1,1240 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Hermes-Agent vs OpenClaw 深度研究报告</title>
+<style>
+/* ========== CSS Reset & Variables ========== */
+*, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+:root {
+  --bg-primary: #0a0e1a;
+  --bg-secondary: #111827;
+  --bg-card: rgba(17, 24, 39, 0.7);
+  --bg-card-hover: rgba(30, 41, 59, 0.8);
+  --text-primary: #f1f5f9;
+  --text-secondary: #94a3b8;
+  --text-muted: #64748b;
+  --accent-hermes: #f59e0b;
+  --accent-hermes-glow: rgba(245, 158, 11, 0.3);
+  --accent-openclaw: #3b82f6;
+  --accent-openclaw-glow: rgba(59, 130, 246, 0.3);
+  --accent-green: #10b981;
+  --accent-red: #ef4444;
+  --accent-purple: #8b5cf6;
+  --border-color: rgba(148, 163, 184, 0.1);
+  --border-glow: rgba(99, 102, 241, 0.3);
+  --gradient-hermes: linear-gradient(135deg, #f59e0b, #d97706);
+  --gradient-openclaw: linear-gradient(135deg, #3b82f6, #2563eb);
+  --gradient-hero: linear-gradient(135deg, #0f172a 0%, #1e1b4b 50%, #0f172a 100%);
+  --shadow-card: 0 4px 24px rgba(0, 0, 0, 0.3);
+  --shadow-glow: 0 0 30px rgba(99, 102, 241, 0.15);
+  --radius: 12px;
+  --radius-lg: 20px;
+  --transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+html { scroll-behavior: smooth; font-size: 16px; }
+
+body {
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  line-height: 1.7;
+  overflow-x: hidden;
+}
+
+/* ========== Scrollbar ========== */
+::-webkit-scrollbar { width: 6px; }
+::-webkit-scrollbar-track { background: var(--bg-primary); }
+::-webkit-scrollbar-thumb { background: var(--accent-purple); border-radius: 3px; }
+
+/* ========== Navigation ========== */
+.nav {
+  position: fixed; top: 0; left: 0; right: 0; z-index: 1000;
+  background: rgba(10, 14, 26, 0.85);
+  backdrop-filter: blur(20px);
+  border-bottom: 1px solid var(--border-color);
+  transition: var(--transition);
+}
+.nav.scrolled { background: rgba(10, 14, 26, 0.95); }
+.nav-inner {
+  max-width: 1200px; margin: 0 auto;
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 0.8rem 2rem;
+}
+.nav-logo {
+  font-size: 1.1rem; font-weight: 700;
+  background: linear-gradient(135deg, var(--accent-hermes), var(--accent-openclaw));
+  -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+.nav-links { display: flex; gap: 0.5rem; list-style: none; }
+.nav-links a {
+  color: var(--text-secondary); text-decoration: none;
+  padding: 0.4rem 0.8rem; border-radius: 8px;
+  font-size: 0.85rem; transition: var(--transition);
+}
+.nav-links a:hover { color: var(--text-primary); background: rgba(99, 102, 241, 0.1); }
+.nav-toggle { display: none; background: none; border: none; color: var(--text-primary); font-size: 1.5rem; cursor: pointer; }
+
+/* ========== Hero Section ========== */
+.hero {
+  position: relative; min-height: 100vh;
+  display: flex; align-items: center; justify-content: center;
+  overflow: hidden;
+}
+.hero-bg {
+  position: absolute; inset: 0;
+  background: url('assets/hero-bg.jpg') center/cover no-repeat;
+  opacity: 0.4;
+}
+.hero-overlay {
+  position: absolute; inset: 0;
+  background: linear-gradient(180deg, rgba(10,14,26,0.3) 0%, rgba(10,14,26,0.8) 70%, var(--bg-primary) 100%);
+}
+.hero-content {
+  position: relative; z-index: 2; text-align: center;
+  max-width: 900px; padding: 2rem;
+  animation: fadeInUp 1s ease-out;
+}
+.hero-badge {
+  display: inline-flex; align-items: center; gap: 0.5rem;
+  background: rgba(99, 102, 241, 0.15); border: 1px solid rgba(99, 102, 241, 0.3);
+  padding: 0.4rem 1rem; border-radius: 50px;
+  font-size: 0.8rem; color: var(--accent-purple);
+  margin-bottom: 1.5rem;
+}
+.hero-badge::before {
+  content: ''; width: 6px; height: 6px;
+  background: var(--accent-green); border-radius: 50%;
+  animation: pulse 2s infinite;
+}
+.hero h1 {
+  font-size: clamp(2rem, 5vw, 3.5rem); font-weight: 800;
+  line-height: 1.2; margin-bottom: 1rem;
+}
+.hero h1 .hermes-text {
+  background: var(--gradient-hermes);
+  -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;
+}
+.hero h1 .openclaw-text {
+  background: var(--gradient-openclaw);
+  -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;
+}
+.hero h1 .vs-text {
+  font-size: 0.6em; color: var(--text-muted);
+  -webkit-text-fill-color: var(--text-muted);
+  vertical-align: middle; margin: 0 0.3em;
+}
+.hero-subtitle {
+  font-size: clamp(1rem, 2vw, 1.2rem);
+  color: var(--text-secondary); max-width: 650px; margin: 0 auto 2rem;
+}
+.hero-cta {
+  display: inline-flex; align-items: center; gap: 0.5rem;
+  background: linear-gradient(135deg, var(--accent-purple), #6366f1);
+  color: white; padding: 0.8rem 2rem; border-radius: 50px;
+  text-decoration: none; font-weight: 600; font-size: 0.95rem;
+  transition: var(--transition); border: none; cursor: pointer;
+}
+.hero-cta:hover { transform: translateY(-2px); box-shadow: 0 8px 30px rgba(99, 102, 241, 0.4); }
+
+/* ========== Floating Particles ========== */
+.particles {
+  position: absolute; inset: 0; overflow: hidden; pointer-events: none;
+}
+.particle {
+  position: absolute; width: 3px; height: 3px;
+  background: rgba(139, 92, 246, 0.5); border-radius: 50%;
+  animation: float linear infinite;
+}
+
+/* ========== Section Common ========== */
+.section {
+  max-width: 1200px; margin: 0 auto;
+  padding: 5rem 2rem;
+}
+.section-header {
+  text-align: center; margin-bottom: 3.5rem;
+}
+.section-label {
+  display: inline-block; font-size: 0.75rem; font-weight: 600;
+  text-transform: uppercase; letter-spacing: 2px;
+  color: var(--accent-purple); margin-bottom: 0.8rem;
+}
+.section-title {
+  font-size: clamp(1.5rem, 3vw, 2.2rem); font-weight: 700;
+  margin-bottom: 0.8rem;
+}
+.section-desc {
+  color: var(--text-secondary); max-width: 600px; margin: 0 auto;
+  font-size: 0.95rem;
+}
+
+/* ========== Project Cards ========== */
+.project-cards {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 500px), 1fr));
+  gap: 2rem;
+}
+.project-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-lg);
+  padding: 2.5rem;
+  transition: var(--transition);
+  position: relative; overflow: hidden;
+  opacity: 0; transform: translateY(30px);
+}
+.project-card.visible { opacity: 1; transform: translateY(0); }
+.project-card::before {
+  content: ''; position: absolute; top: 0; left: 0; right: 0; height: 3px;
+}
+.project-card.hermes::before { background: var(--gradient-hermes); }
+.project-card.openclaw::before { background: var(--gradient-openclaw); }
+.project-card:hover {
+  transform: translateY(-4px);
+  border-color: var(--border-glow);
+  box-shadow: var(--shadow-glow);
+}
+.project-card.hermes:hover { box-shadow: 0 0 40px var(--accent-hermes-glow); }
+.project-card.openclaw:hover { box-shadow: 0 0 40px var(--accent-openclaw-glow); }
+
+.card-icon {
+  width: 64px; height: 64px; border-radius: 16px;
+  display: flex; align-items: center; justify-content: center;
+  margin-bottom: 1.5rem; font-size: 1.8rem;
+  overflow: hidden;
+}
+.card-icon img { width: 100%; height: 100%; object-fit: cover; border-radius: 16px; }
+.project-card.hermes .card-icon { background: rgba(245, 158, 11, 0.1); border: 1px solid rgba(245, 158, 11, 0.2); }
+.project-card.openclaw .card-icon { background: rgba(59, 130, 246, 0.1); border: 1px solid rgba(59, 130, 246, 0.2); }
+
+.card-title { font-size: 1.5rem; font-weight: 700; margin-bottom: 0.5rem; }
+.project-card.hermes .card-title { color: var(--accent-hermes); }
+.project-card.openclaw .card-title { color: var(--accent-openclaw); }
+
+.card-subtitle {
+  font-size: 0.85rem; color: var(--text-muted);
+  margin-bottom: 1rem; font-style: italic;
+  padding: 0.6rem 1rem; background: rgba(99, 102, 241, 0.05);
+  border-left: 3px solid var(--accent-purple); border-radius: 0 8px 8px 0;
+}
+.card-desc { color: var(--text-secondary); font-size: 0.9rem; margin-bottom: 1.5rem; line-height: 1.8; }
+
+.card-meta {
+  display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 1.5rem;
+}
+.meta-tag {
+  display: inline-flex; align-items: center; gap: 0.3rem;
+  padding: 0.3rem 0.7rem; border-radius: 6px;
+  font-size: 0.75rem; font-weight: 500;
+  background: rgba(148, 163, 184, 0.08);
+  border: 1px solid var(--border-color);
+  color: var(--text-secondary);
+}
+.project-card.hermes .meta-tag:first-child { background: rgba(245, 158, 11, 0.1); color: var(--accent-hermes); border-color: rgba(245, 158, 11, 0.2); }
+.project-card.openclaw .meta-tag:first-child { background: rgba(59, 130, 246, 0.1); color: var(--accent-openclaw); border-color: rgba(59, 130, 246, 0.2); }
+
+/* ========== Expandable Sections ========== */
+.expandable { margin-bottom: 0.8rem; }
+.expand-btn {
+  width: 100%; display: flex; align-items: center; justify-content: space-between;
+  background: rgba(148, 163, 184, 0.05); border: 1px solid var(--border-color);
+  border-radius: 10px; padding: 0.8rem 1.2rem;
+  color: var(--text-primary); font-size: 0.9rem; font-weight: 600;
+  cursor: pointer; transition: var(--transition);
+}
+.expand-btn:hover { background: rgba(148, 163, 184, 0.1); }
+.expand-btn .arrow { transition: transform 0.3s; font-size: 0.8rem; color: var(--text-muted); }
+.expand-btn.active .arrow { transform: rotate(180deg); }
+.expand-content {
+  max-height: 0; overflow: hidden;
+  transition: max-height 0.4s ease-out, padding 0.3s;
+  background: rgba(0, 0, 0, 0.2); border-radius: 0 0 10px 10px;
+}
+.expand-content.open { max-height: 2000px; padding: 1.2rem; }
+.expand-content p { color: var(--text-secondary); font-size: 0.85rem; margin-bottom: 0.8rem; }
+
+/* ========== Code Blocks ========== */
+.code-block {
+  background: #0d1117; border: 1px solid rgba(148, 163, 184, 0.1);
+  border-radius: 10px; padding: 1rem 1.2rem; margin: 0.8rem 0;
+  font-family: 'SF Mono', 'Fira Code', 'Cascadia Code', monospace;
+  font-size: 0.8rem; line-height: 1.8; overflow-x: auto;
+  color: #c9d1d9; position: relative;
+}
+.code-block .comment { color: #8b949e; }
+.code-block .cmd { color: #79c0ff; }
+.code-block .string { color: #a5d6ff; }
+.copy-btn {
+  position: absolute; top: 0.5rem; right: 0.5rem;
+  background: rgba(148, 163, 184, 0.1); border: 1px solid var(--border-color);
+  color: var(--text-muted); padding: 0.3rem 0.6rem; border-radius: 6px;
+  font-size: 0.7rem; cursor: pointer; transition: var(--transition);
+}
+.copy-btn:hover { background: rgba(148, 163, 184, 0.2); color: var(--text-primary); }
+
+/* ========== Platform Grid ========== */
+.platform-grid {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 0.5rem; margin: 0.8rem 0;
+}
+.platform-item {
+  display: flex; align-items: center; gap: 0.4rem;
+  padding: 0.4rem 0.7rem; border-radius: 8px;
+  background: rgba(148, 163, 184, 0.05);
+  font-size: 0.78rem; color: var(--text-secondary);
+  transition: var(--transition);
+}
+.platform-item:hover { background: rgba(148, 163, 184, 0.1); }
+.platform-item .status { font-size: 0.9rem; }
+
+/* ========== Feature Grid ========== */
+.feature-grid {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 1rem;
+}
+.feature-item {
+  display: flex; gap: 0.8rem; padding: 1rem;
+  background: rgba(148, 163, 184, 0.03);
+  border: 1px solid var(--border-color);
+  border-radius: 10px; transition: var(--transition);
+}
+.feature-item:hover { background: rgba(148, 163, 184, 0.06); transform: translateY(-2px); }
+.feature-icon {
+  flex-shrink: 0; width: 36px; height: 36px;
+  display: flex; align-items: center; justify-content: center;
+  background: rgba(139, 92, 246, 0.1); border-radius: 8px;
+  font-size: 1rem;
+}
+.feature-name { font-size: 0.85rem; font-weight: 600; margin-bottom: 0.2rem; }
+.feature-desc { font-size: 0.78rem; color: var(--text-muted); line-height: 1.5; }
+
+/* ========== Comparison Section ========== */
+.comparison-section {
+  position: relative;
+  background: var(--bg-secondary);
+  border-top: 1px solid var(--border-color);
+  border-bottom: 1px solid var(--border-color);
+}
+.comparison-section::before {
+  content: ''; position: absolute; inset: 0;
+  background: url('assets/comparison-bg.jpg') center/cover no-repeat;
+  opacity: 0.08; pointer-events: none;
+}
+
+/* ========== Tab Switcher ========== */
+.tab-container { position: relative; z-index: 1; }
+.tab-nav {
+  display: flex; justify-content: center; gap: 0.3rem;
+  background: rgba(0, 0, 0, 0.3); border-radius: 12px;
+  padding: 0.3rem; margin-bottom: 2rem;
+  flex-wrap: wrap;
+}
+.tab-btn {
+  padding: 0.6rem 1.2rem; border: none; border-radius: 10px;
+  background: transparent; color: var(--text-secondary);
+  font-size: 0.85rem; font-weight: 500; cursor: pointer;
+  transition: var(--transition);
+}
+.tab-btn:hover { color: var(--text-primary); }
+.tab-btn.active {
+  background: linear-gradient(135deg, var(--accent-purple), #6366f1);
+  color: white; box-shadow: 0 4px 15px rgba(99, 102, 241, 0.3);
+}
+.tab-panel { display: none; animation: fadeIn 0.4s ease; }
+.tab-panel.active { display: block; }
+
+/* ========== Comparison Table ========== */
+.comp-table-wrap {
+  overflow-x: auto; border-radius: var(--radius);
+  border: 1px solid var(--border-color);
+}
+.comp-table {
+  width: 100%; border-collapse: collapse;
+  font-size: 0.85rem;
+}
+.comp-table thead { background: rgba(99, 102, 241, 0.1); }
+.comp-table th {
+  padding: 1rem 1.2rem; text-align: left;
+  font-weight: 600; color: var(--text-primary);
+  border-bottom: 2px solid var(--border-color);
+  white-space: nowrap;
+}
+.comp-table th:first-child { color: var(--text-muted); font-weight: 500; }
+.comp-table td {
+  padding: 0.8rem 1.2rem;
+  border-bottom: 1px solid var(--border-color);
+  color: var(--text-secondary);
+  vertical-align: top;
+}
+.comp-table tbody tr { transition: var(--transition); }
+.comp-table tbody tr:hover { background: rgba(148, 163, 184, 0.03); }
+.comp-table tbody tr:last-child td { border-bottom: none; }
+.comp-table .dim-label { font-weight: 500; color: var(--text-primary); white-space: nowrap; }
+.comp-table .check { color: var(--accent-green); font-weight: 600; }
+.comp-table .cross { color: var(--accent-red); font-weight: 600; }
+.comp-table .winner {
+  background: rgba(16, 185, 129, 0.08);
+  border-left: 3px solid var(--accent-green);
+}
+.comp-table .winner td:first-child { padding-left: calc(1.2rem - 3px); }
+
+/* ========== Scenario Cards ========== */
+.scenario-grid {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: 1rem;
+}
+.scenario-card {
+  background: var(--bg-card); border: 1px solid var(--border-color);
+  border-radius: var(--radius); padding: 1.2rem;
+  transition: var(--transition); cursor: default;
+}
+.scenario-card:hover {
+  border-color: var(--border-glow);
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-glow);
+}
+.scenario-title { font-size: 0.9rem; font-weight: 600; margin-bottom: 0.5rem; }
+.scenario-reason { font-size: 0.8rem; color: var(--text-muted); line-height: 1.6; }
+.scenario-badge {
+  display: inline-block; padding: 0.2rem 0.6rem; border-radius: 6px;
+  font-size: 0.7rem; font-weight: 600; margin-bottom: 0.5rem;
+}
+.scenario-badge.hermes { background: rgba(245, 158, 11, 0.1); color: var(--accent-hermes); }
+.scenario-badge.openclaw { background: rgba(59, 130, 246, 0.1); color: var(--accent-openclaw); }
+.scenario-badge.both { background: rgba(16, 185, 129, 0.1); color: var(--accent-green); }
+
+/* ========== Summary Section ========== */
+.summary-grid {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 1rem;
+}
+.summary-item {
+  display: flex; align-items: flex-start; gap: 1rem;
+  padding: 1.2rem; background: var(--bg-card);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius); transition: var(--transition);
+}
+.summary-item:hover { border-color: var(--border-glow); transform: translateY(-2px); }
+.summary-icon {
+  flex-shrink: 0; width: 40px; height: 40px;
+  display: flex; align-items: center; justify-content: center;
+  border-radius: 10px; font-size: 1.1rem;
+}
+.summary-icon.hermes { background: rgba(245, 158, 11, 0.1); }
+.summary-icon.openclaw { background: rgba(59, 130, 246, 0.1); }
+.summary-text { font-size: 0.85rem; color: var(--text-secondary); line-height: 1.6; }
+.summary-text strong { color: var(--text-primary); }
+
+.conclusion-box {
+  margin-top: 2.5rem; padding: 2rem;
+  background: linear-gradient(135deg, rgba(99, 102, 241, 0.08), rgba(139, 92, 246, 0.08));
+  border: 1px solid rgba(99, 102, 241, 0.2);
+  border-radius: var(--radius-lg); text-align: center;
+}
+.conclusion-box p {
+  font-size: 1rem; color: var(--text-secondary);
+  max-width: 700px; margin: 0 auto; line-height: 1.9;
+}
+.conclusion-box .highlight-hermes { color: var(--accent-hermes); font-weight: 600; }
+.conclusion-box .highlight-openclaw { color: var(--accent-openclaw); font-weight: 600; }
+
+/* ========== References ========== */
+.references {
+  border-top: 1px solid var(--border-color);
+  padding: 3rem 2rem; text-align: center;
+}
+.ref-list {
+  list-style: none; display: flex; flex-wrap: wrap;
+  justify-content: center; gap: 0.8rem; margin-top: 1rem;
+}
+.ref-list a {
+  color: var(--accent-purple); text-decoration: none;
+  font-size: 0.8rem; padding: 0.3rem 0.8rem;
+  border: 1px solid rgba(99, 102, 241, 0.2);
+  border-radius: 8px; transition: var(--transition);
+}
+.ref-list a:hover { background: rgba(99, 102, 241, 0.1); }
+
+/* ========== Back to Top ========== */
+.back-top {
+  position: fixed; bottom: 2rem; right: 2rem; z-index: 999;
+  width: 44px; height: 44px; border-radius: 12px;
+  background: linear-gradient(135deg, var(--accent-purple), #6366f1);
+  color: white; border: none; cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 1.2rem; opacity: 0; transform: translateY(20px);
+  transition: var(--transition); box-shadow: 0 4px 20px rgba(99, 102, 241, 0.3);
+}
+.back-top.visible { opacity: 1; transform: translateY(0); }
+.back-top:hover { transform: translateY(-3px); box-shadow: 0 8px 30px rgba(99, 102, 241, 0.5); }
+
+/* ========== Footer ========== */
+.footer {
+  text-align: center; padding: 2rem;
+  border-top: 1px solid var(--border-color);
+  color: var(--text-muted); font-size: 0.8rem;
+}
+
+/* ========== Animations ========== */
+@keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+@keyframes fadeInUp {
+  from { opacity: 0; transform: translateY(30px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes pulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.5; transform: scale(1.5); }
+}
+@keyframes float {
+  0% { transform: translateY(100vh) rotate(0deg); opacity: 0; }
+  10% { opacity: 1; }
+  90% { opacity: 1; }
+  100% { transform: translateY(-10vh) rotate(720deg); opacity: 0; }
+}
+
+/* ========== Responsive ========== */
+@media (max-width: 768px) {
+  .nav-links { display: none; }
+  .nav-links.open {
+    display: flex; flex-direction: column;
+    position: absolute; top: 100%; left: 0; right: 0;
+    background: rgba(10, 14, 26, 0.95);
+    padding: 1rem; border-bottom: 1px solid var(--border-color);
+  }
+  .nav-toggle { display: block; }
+  .section { padding: 3rem 1.2rem; }
+  .project-card { padding: 1.5rem; }
+  .comp-table { font-size: 0.78rem; }
+  .comp-table th, .comp-table td { padding: 0.6rem 0.8rem; }
+  .scenario-grid, .summary-grid { grid-template-columns: 1fr; }
+  .tab-nav { gap: 0.2rem; }
+  .tab-btn { padding: 0.5rem 0.8rem; font-size: 0.8rem; }
+}
+
+/* ========== Progress Bar ========== */
+.progress-bar {
+  position: fixed; top: 0; left: 0; height: 3px; z-index: 1001;
+  background: linear-gradient(90deg, var(--accent-hermes), var(--accent-purple), var(--accent-openclaw));
+  transition: width 0.1s linear;
+}
+
+/* ========== Tooltip ========== */
+.tooltip-wrap { position: relative; display: inline-block; }
+.tooltip-wrap .tooltip-text {
+  visibility: hidden; opacity: 0;
+  position: absolute; bottom: 120%; left: 50%;
+  transform: translateX(-50%); padding: 0.4rem 0.8rem;
+  background: #1e293b; color: var(--text-primary);
+  font-size: 0.75rem; border-radius: 6px;
+  white-space: nowrap; transition: var(--transition);
+  border: 1px solid var(--border-color);
+  pointer-events: none;
+}
+.tooltip-wrap:hover .tooltip-text { visibility: visible; opacity: 1; }
+</style>
+</head>
+<body>
+
+<!-- Progress Bar -->
+<div class="progress-bar" id="progressBar"></div>
+
+<!-- Navigation -->
+<nav class="nav" id="nav">
+  <div class="nav-inner">
+    <div class="nav-logo">⚡ Hermes vs OpenClaw</div>
+    <button class="nav-toggle" id="navToggle" aria-label="Toggle menu">☰</button>
+    <ul class="nav-links" id="navLinks">
+      <li><a href="#hermes">Hermes-Agent</a></li>
+      <li><a href="#openclaw">OpenClaw</a></li>
+      <li><a href="#comparison">对比分析</a></li>
+      <li><a href="#scenarios">场景推荐</a></li>
+      <li><a href="#summary">总结</a></li>
+    </ul>
+  </div>
+</nav>
+
+<!-- Hero Section -->
+<section class="hero" id="top">
+  <div class="hero-bg"></div>
+  <div class="hero-overlay"></div>
+  <div class="particles" id="particles"></div>
+  <div class="hero-content">
+    <div class="hero-badge">深度研究报告 · 2025</div>
+    <h1>
+      <span class="hermes-text">Hermes-Agent</span>
+      <span class="vs-text">vs</span>
+      <span class="openclaw-text">OpenClaw</span>
+    </h1>
+    <p class="hero-subtitle">
+      两大开源 AI Agent 框架的全方位深度对比——从架构设计到部署实践，从功能生态到适用场景，一文读懂如何选择。
+    </p>
+    <a href="#comparison" class="hero-cta">查看对比分析 ↓</a>
+  </div>
+</section>
+
+<!-- Section 1: Hermes-Agent -->
+<section class="section" id="hermes">
+  <div class="section-header">
+    <div class="section-label">Part 01</div>
+    <h2 class="section-title">Hermes-Agent</h2>
+    <p class="section-desc">由 Nous Research 打造的自改进型自主 AI Agent，内置学习闭环，越用越强</p>
+  </div>
+
+  <div class="project-cards">
+    <div class="project-card hermes" data-animate>
+      <div class="card-icon"><img src="assets/hermes-icon.jpg" alt="Hermes"></div>
+      <h3 class="card-title">Hermes Agent</h3>
+      <div class="card-subtitle">"不是绑定 IDE 的编码助手，也不是套壳聊天机器人，而是一个越用越强的自主 Agent。"</div>
+      <p class="card-desc">
+        由 <strong>Nous Research</strong>（知名 AI 模型训练实验室，打造了 Hermes、Nomos、Psyche 等模型）开发。核心亮点是<strong>内置学习闭环</strong>——Agent 能从经验中创建技能、在使用中自我改进、主动持久化知识，并跨会话建立对用户的深度理解。
+      </p>
+      <div class="card-meta">
+        <span class="meta-tag">🐍 Python</span>
+        <span class="meta-tag">🌐 开源</span>
+        <span class="meta-tag">🧠 自改进</span>
+        <span class="meta-tag">🔗 MCP 支持</span>
+      </div>
+
+      <!-- Expandable: Deployment -->
+      <div class="expandable">
+        <button class="expand-btn" onclick="toggleExpand(this)">
+          <span>📦 部署方式</span>
+          <span class="arrow">▼</span>
+        </button>
+        <div class="expand-content">
+          <p><strong>macOS 一键安装（推荐）：</strong></p>
+          <div class="code-block">
+            <button class="copy-btn" onclick="copyCode(this)">复制</button>
+            <span class="cmd">curl</span> -fsSL https://raw.githubusercontent.com/NousResearch/hermes-agent/main/scripts/install.sh | <span class="cmd">bash</span><br>
+            <span class="cmd">source</span> ~/.bashrc<br>
+            <span class="cmd">hermes</span> <span class="comment"># 启动对话</span>
+          </div>
+          <p>自动安装 uv、Python 3.11、Node.js v22、ripgrep、ffmpeg 等所有依赖。前置条件仅需 <strong>Git</strong>。</p>
+          <p><strong>⚠️ Windows 不支持原生运行</strong>，必须通过 WSL2。也支持 Nix Flake、Docker、SSH 远程、Daytona/Modal Serverless 等方式。</p>
+          <div class="platform-grid">
+            <div class="platform-item"><span class="status">✅</span> Linux (Ubuntu)</div>
+            <div class="platform-item"><span class="status">✅</span> macOS</div>
+            <div class="platform-item"><span class="status">✅</span> Android/Termux</div>
+            <div class="platform-item"><span class="status">✅</span> Docker</div>
+            <div class="platform-item"><span class="status">✅</span> SSH 远程</div>
+            <div class="platform-item"><span class="status">✅</span> Daytona/Modal</div>
+            <div class="platform-item"><span class="status">✅</span> Nix/NixOS</div>
+            <div class="platform-item"><span class="status">⚠️</span> Windows (WSL2)</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Expandable: Features -->
+      <div class="expandable">
+        <button class="expand-btn" onclick="toggleExpand(this)">
+          <span>⚡ 核心功能</span>
+          <span class="arrow">▼</span>
+        </button>
+        <div class="expand-content">
+          <div class="feature-grid">
+            <div class="feature-item">
+              <div class="feature-icon">🔄</div>
+              <div>
+                <div class="feature-name">学习闭环</div>
+                <div class="feature-desc">自主创建技能、使用中改进、主动持久化知识、跨会话 FTS5 检索 + LLM 摘要</div>
+              </div>
+            </div>
+            <div class="feature-item">
+              <div class="feature-icon">💬</div>
+              <div>
+                <div class="feature-name">15+ 消息平台</div>
+                <div class="feature-desc">CLI、Telegram、Discord、Slack、WhatsApp、Signal、钉钉、飞书、企业微信等</div>
+              </div>
+            </div>
+            <div class="feature-item">
+              <div class="feature-icon">🛠️</div>
+              <div>
+                <div class="feature-name">68 个内置工具</div>
+                <div class="feature-desc">文件操作、Shell 命令、Web 搜索/抓取、浏览器自动化、图片生成、TTS</div>
+              </div>
+            </div>
+            <div class="feature-item">
+              <div class="feature-icon">🧩</div>
+              <div>
+                <div class="feature-name">技能系统 + MCP</div>
+                <div class="feature-desc">兼容 agentskills.io，技能可移植共享；MCP 连接任意服务器扩展能力</div>
+              </div>
+            </div>
+            <div class="feature-item">
+              <div class="feature-icon">🎙️</div>
+              <div>
+                <div class="feature-name">语音模式</div>
+                <div class="feature-desc">CLI、Telegram、Discord 中实时语音交互</div>
+              </div>
+            </div>
+            <div class="feature-item">
+              <div class="feature-icon">⏰</div>
+              <div>
+                <div class="feature-name">定时自动化</div>
+                <div class="feature-desc">内置 cron，支持投递到任意平台</div>
+              </div>
+            </div>
+            <div class="feature-item">
+              <div class="feature-icon">🤖</div>
+              <div>
+                <div class="feature-name">子 Agent 委托</div>
+                <div class="feature-desc">生成隔离的子 Agent 并行处理任务</div>
+              </div>
+            </div>
+            <div class="feature-item">
+              <div class="feature-icon">🧬</div>
+              <div>
+                <div class="feature-name">SOUL.md 人格</div>
+                <div class="feature-desc">通过全局 SOUL.md 定义 Agent 个性</div>
+              </div>
+            </div>
+            <div class="feature-item">
+              <div class="feature-icon">🧪</div>
+              <div>
+                <div class="feature-name">RL 训练 (Atropos)</div>
+                <div class="feature-desc">内置 RL 后端，支持轨迹导出与强化学习训练</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Expandable: Scenarios -->
+      <div class="expandable">
+        <button class="expand-btn" onclick="toggleExpand(this)">
+          <span>🎯 典型应用场景</span>
+          <span class="arrow">▼</span>
+        </button>
+        <div class="expand-content">
+          <div class="feature-grid">
+            <div class="feature-item">
+              <div class="feature-icon">🧑‍💻</div>
+              <div>
+                <div class="feature-name">个人 AI 助手</div>
+                <div class="feature-desc">跨会话记忆你的偏好和项目上下文</div>
+              </div>
+            </div>
+            <div class="feature-item">
+              <div class="feature-icon">🏢</div>
+              <div>
+                <div class="feature-name">团队协作</div>
+                <div class="feature-desc">通过 Slack/Discord/飞书等作为团队智能助手</div>
+              </div>
+            </div>
+            <div class="feature-item">
+              <div class="feature-icon">🔄</div>
+              <div>
+                <div class="feature-name">自动化工作流</div>
+                <div class="feature-desc">定时任务 + 多平台消息投递</div>
+              </div>
+            </div>
+            <div class="feature-item">
+              <div class="feature-icon">🌐</div>
+              <div>
+                <div class="feature-name">远程部署</div>
+                <div class="feature-desc">在 VPS/云上运行，通过 Telegram 远程交互</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- Section 2: OpenClaw -->
+<section class="section" id="openclaw" style="background: var(--bg-secondary); max-width: 100%; padding-left: calc((100% - 1200px)/2 + 2rem); padding-right: calc((100% - 1200px)/2 + 2rem);">
+  <div class="section-header">
+    <div class="section-label">Part 02</div>
+    <h2 class="section-title">OpenClaw</h2>
+    <p class="section-desc">由 Peter Steinberger 开发的开源 AI 自动化框架，60k+ Stars，MIT 许可证</p>
+  </div>
+
+  <div class="project-cards">
+    <div class="project-card openclaw" data-animate>
+      <div class="card-icon"><img src="assets/openclaw-icon.jpg" alt="OpenClaw"></div>
+      <h3 class="card-title">OpenClaw</h3>
+      <div class="card-subtitle">"不是 no-code 聊天机器人构建器，而是开发者工具包——Your Code, Your AI, Your Rules。"</div>
+      <p class="card-desc">
+        核心语言为 <strong>TypeScript</strong>，采用 MIT 许可证。定位是让开发者在自己的基础设施上构建 AI 驱动的自动化系统——路由消息、执行工作流、通过插件扩展。GitHub Stars <strong>60k+</strong>，社区非常活跃。
+      </p>
+      <div class="card-meta">
+        <span class="meta-tag">📘 TypeScript</span>
+        <span class="meta-tag">📜 MIT</span>
+        <span class="meta-tag">⭐ 60k+</span>
+        <span class="meta-tag">🔌 50+ 集成</span>
+      </div>
+
+      <!-- Expandable: Deployment -->
+      <div class="expandable">
+        <button class="expand-btn" onclick="toggleExpand(this)">
+          <span>📦 部署方式</span>
+          <span class="arrow">▼</span>
+        </button>
+        <div class="expand-content">
+          <p><strong>macOS 一键安装：</strong></p>
+          <div class="code-block">
+            <button class="copy-btn" onclick="copyCode(this)">复制</button>
+            <span class="cmd">curl</span> -fsSL https://openclaw.ai/install.sh | <span class="cmd">bash</span><br>
+            <span class="cmd">openclaw</span> onboard --install-daemon <span class="comment"># 运行引导向导</span><br>
+            <span class="cmd">openclaw</span> gateway --port 18789 <span class="comment"># 启动网关</span>
+          </div>
+          <p>也支持 npm 全局安装、Homebrew、Docker、源码编译。macOS 还提供<strong>菜单栏 App</strong> + 语音唤醒功能。</p>
+          <p><strong>✅ 原生支持 Windows</strong>（PowerShell 一键脚本），这是与 Hermes-Agent 的关键区别之一。还支持 Kubernetes (Helm Charts + Terraform)。</p>
+          <div class="platform-grid">
+            <div class="platform-item"><span class="status">✅</span> Linux</div>
+            <div class="platform-item"><span class="status">✅</span> macOS</div>
+            <div class="platform-item"><span class="status">✅</span> Windows 原生</div>
+            <div class="platform-item"><span class="status">✅</span> Docker</div>
+            <div class="platform-item"><span class="status">✅</span> Kubernetes</div>
+            <div class="platform-item"><span class="status">✅</span> npm 全局</div>
+            <div class="platform-item"><span class="status">✅</span> Homebrew</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Expandable: Features -->
+      <div class="expandable">
+        <button class="expand-btn" onclick="toggleExpand(this)">
+          <span>⚡ 核心功能</span>
+          <span class="arrow">▼</span>
+        </button>
+        <div class="expand-content">
+          <div class="feature-grid">
+            <div class="feature-item">
+              <div class="feature-icon">⚙️</div>
+              <div>
+                <div class="feature-name">可编程工作流引擎</div>
+                <div class="feature-desc">用 TypeScript 或 YAML 定义 AI 工作流，完全程序化控制触发器、条件和动作</div>
+              </div>
+            </div>
+            <div class="feature-item">
+              <div class="feature-icon">🔀</div>
+              <div>
+                <div class="feature-name">通用消息路由器</div>
+                <div class="feature-desc">统一 API 网关路由 WhatsApp、Telegram、Discord、Slack、iMessage</div>
+              </div>
+            </div>
+            <div class="feature-item">
+              <div class="feature-icon">🧠</div>
+              <div>
+                <div class="feature-name">持久记忆</div>
+                <div class="feature-desc">内置会话和上下文管理，支持 SQLite / PostgreSQL / Redis 后端</div>
+              </div>
+            </div>
+            <div class="feature-item">
+              <div class="feature-icon">🔌</div>
+              <div>
+                <div class="feature-name">插件架构</div>
+                <div class="feature-desc">50+ 内置集成，TypeScript 编写自定义插件，支持热重载</div>
+              </div>
+            </div>
+            <div class="feature-item">
+              <div class="feature-icon">🔓</div>
+              <div>
+                <div class="feature-name">BYOM 零锁定</div>
+                <div class="feature-desc">支持 OpenAI、Anthropic、Ollama 本地模型，零供应商锁定</div>
+              </div>
+            </div>
+            <div class="feature-item">
+              <div class="feature-icon">🍎</div>
+              <div>
+                <div class="feature-name">macOS 菜单栏 App</div>
+                <div class="feature-desc">原生 macOS 集成 + 语音唤醒</div>
+              </div>
+            </div>
+            <div class="feature-item">
+              <div class="feature-icon">📱</div>
+              <div>
+                <div class="feature-name">iOS/Android 节点</div>
+                <div class="feature-desc">Canvas/摄像头/语音支持</div>
+              </div>
+            </div>
+            <div class="feature-item">
+              <div class="feature-icon">🏠</div>
+              <div>
+                <div class="feature-name">智能家居</div>
+                <div class="feature-desc">Home Assistant + Philips Hue 集成</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Expandable: Integrations -->
+      <div class="expandable">
+        <button class="expand-btn" onclick="toggleExpand(this)">
+          <span>🔗 50+ 内置集成</span>
+          <span class="arrow">▼</span>
+        </button>
+        <div class="expand-content">
+          <p><strong>📱 消息：</strong>WhatsApp、Telegram、Discord、Slack、iMessage</p>
+          <p><strong>📧 生产力：</strong>Gmail、Google Calendar、Notion、Linear、Jira、Todoist、Trello</p>
+          <p><strong>👨‍💻 开发：</strong>GitHub</p>
+          <p><strong>🎵 媒体：</strong>Spotify</p>
+          <p><strong>🤖 AI：</strong>OpenAI、Claude、Ollama</p>
+          <p><strong>🏠 智能家居：</strong>Home Assistant、Philips Hue</p>
+          <p><strong>⚡ 自动化：</strong>Zapier</p>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- Section 3: Comparison -->
+<section class="comparison-section" id="comparison">
+  <div class="section tab-container">
+    <div class="section-header">
+      <div class="section-label">Part 03</div>
+      <h2 class="section-title">多维度对比分析</h2>
+      <p class="section-desc">从总览、部署、功能、技术架构四大维度进行全面对比</p>
+    </div>
+
+    <div class="tab-nav">
+      <button class="tab-btn active" onclick="switchTab(event, 'tab-overview')">📊 总览</button>
+      <button class="tab-btn" onclick="switchTab(event, 'tab-deploy')">📦 部署</button>
+      <button class="tab-btn" onclick="switchTab(event, 'tab-features')">⚡ 功能</button>
+      <button class="tab-btn" onclick="switchTab(event, 'tab-arch')">🏗️ 架构</button>
+    </div>
+
+    <!-- Tab: Overview -->
+    <div class="tab-panel active" id="tab-overview">
+      <div class="comp-table-wrap">
+        <table class="comp-table">
+          <thead>
+            <tr><th>对比维度</th><th>Hermes-Agent</th><th>OpenClaw</th></tr>
+          </thead>
+          <tbody>
+            <tr><td class="dim-label">开发团队</td><td>Nous Research（AI 模型训练实验室）</td><td>Peter Steinberger + 社区</td></tr>
+            <tr><td class="dim-label">核心语言</td><td>Python</td><td>TypeScript</td></tr>
+            <tr><td class="dim-label">开源协议</td><td>开源（GitHub）</td><td>MIT</td></tr>
+            <tr><td class="dim-label">GitHub Stars</td><td>较新，增长中</td><td>60k+</td></tr>
+            <tr><td class="dim-label">定位</td><td>自改进型自主 AI Agent</td><td>可编程 AI 自动化框架</td></tr>
+            <tr><td class="dim-label">核心理念</td><td>Agent 越用越强（学习闭环）</td><td>开发者完全控制（Your Code, Your AI, Your Rules）</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Tab: Deploy -->
+    <div class="tab-panel" id="tab-deploy">
+      <div class="comp-table-wrap">
+        <table class="comp-table">
+          <thead>
+            <tr><th>维度</th><th>Hermes-Agent</th><th>OpenClaw</th></tr>
+          </thead>
+          <tbody>
+            <tr class="winner"><td class="dim-label">macOS</td><td class="check">✅ 一键脚本 / Nix / 手动</td><td class="check">✅ 一键脚本 / npm / Homebrew / Docker</td></tr>
+            <tr class="winner"><td class="dim-label">Windows 原生</td><td class="cross">❌ 不支持，必须 WSL2</td><td class="check">✅ 原生支持（PowerShell 安装脚本）</td></tr>
+            <tr><td class="dim-label">Windows WSL2</td><td class="check">✅ 完整支持</td><td class="check">✅ 支持</td></tr>
+            <tr><td class="dim-label">Linux</td><td class="check">✅ 完整支持（推荐）</td><td class="check">✅ 完整支持</td></tr>
+            <tr class="winner"><td class="dim-label">Android/Termux</td><td class="check">✅ 专门适配</td><td class="cross">❌ 无专门支持</td></tr>
+            <tr><td class="dim-label">Docker</td><td class="check">✅ 支持</td><td class="check">✅ 支持</td></tr>
+            <tr class="winner"><td class="dim-label">Kubernetes</td><td>未提及</td><td class="check">✅ Helm Charts + Terraform</td></tr>
+            <tr class="winner"><td class="dim-label">Serverless 云</td><td class="check">✅ Daytona / Modal</td><td>未提及</td></tr>
+            <tr class="winner"><td class="dim-label">Nix/NixOS</td><td class="check">✅ Flake 支持</td><td>未提及</td></tr>
+            <tr><td class="dim-label">前置依赖</td><td>仅需 Git</td><td>Node >= 22</td></tr>
+            <tr><td class="dim-label">安装复杂度</td><td>低（一键安装器）</td><td>低（一键安装器 + 引导向导）</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Tab: Features -->
+    <div class="tab-panel" id="tab-features">
+      <div class="comp-table-wrap">
+        <table class="comp-table">
+          <thead>
+            <tr><th>功能</th><th>Hermes-Agent</th><th>OpenClaw</th></tr>
+          </thead>
+          <tbody>
+            <tr><td class="dim-label">内置工具数</td><td>68 个</td><td>50+ 集成</td></tr>
+            <tr class="winner"><td class="dim-label">学习/自改进</td><td class="check">✅ 核心特性（技能创建+改进+持久化）</td><td class="cross">❌ 无内置学习闭环</td></tr>
+            <tr class="winner"><td class="dim-label">用户建模</td><td class="check">✅ Honcho 方言用户建模</td><td class="cross">❌ 无专门用户建模</td></tr>
+            <tr class="winner"><td class="dim-label">消息平台</td><td>15+（含钉钉/飞书/企微）</td><td>5+（WhatsApp/Telegram/Discord/Slack/iMessage）</td></tr>
+            <tr class="winner"><td class="dim-label">工作流引擎</td><td class="cross">❌ 无专门工作流定义</td><td class="check">✅ TypeScript / YAML 工作流</td></tr>
+            <tr><td class="dim-label">插件系统</td><td>MCP + 技能系统</td><td>TypeScript 插件 SDK + 社区注册表</td></tr>
+            <tr><td class="dim-label">持久记忆</td><td class="check">✅ FTS5 + LLM 摘要</td><td class="check">✅ SQLite / PostgreSQL / Redis</td></tr>
+            <tr><td class="dim-label">语音模式</td><td class="check">✅ CLI/Telegram/Discord</td><td class="check">✅ macOS 语音唤醒</td></tr>
+            <tr><td class="dim-label">浏览器控制</td><td class="check">✅ Browserbase</td><td class="check">✅ 内置</td></tr>
+            <tr class="winner"><td class="dim-label">子 Agent</td><td class="check">✅ 隔离子 Agent 并行</td><td>未明确提及</td></tr>
+            <tr><td class="dim-label">定时任务</td><td class="check">✅ 内置 cron</td><td class="check">✅ 支持</td></tr>
+            <tr class="winner"><td class="dim-label">人格定制</td><td class="check">✅ SOUL.md</td><td>未明确提及</td></tr>
+            <tr><td class="dim-label">安全机制</td><td class="check">✅ 命令审批/容器隔离</td><td class="check">✅ 沙盒模式/安全审计</td></tr>
+            <tr class="winner"><td class="dim-label">RL 训练</td><td class="check">✅ Atropos</td><td class="cross">❌ 无</td></tr>
+            <tr><td class="dim-label">BYOM</td><td class="check">✅ 多端点支持</td><td class="check">✅ OpenAI/Anthropic/Ollama</td></tr>
+            <tr><td class="dim-label">本地模型</td><td class="check">✅ 支持</td><td class="check">✅ Ollama 完整支持</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Tab: Architecture -->
+    <div class="tab-panel" id="tab-arch">
+      <div class="comp-table-wrap">
+        <table class="comp-table">
+          <thead>
+            <tr><th>维度</th><th>Hermes-Agent</th><th>OpenClaw</th></tr>
+          </thead>
+          <tbody>
+            <tr><td class="dim-label">语言栈</td><td>Python + Node.js（浏览器/WhatsApp）</td><td>TypeScript + Node.js</td></tr>
+            <tr><td class="dim-label">包管理</td><td>uv (Python) + npm</td><td>pnpm / npm</td></tr>
+            <tr><td class="dim-label">配置方式</td><td>YAML + .env</td><td>JSON + YAML</td></tr>
+            <tr><td class="dim-label">扩展方式</td><td>MCP 服务器 + agentskills.io 技能</td><td>TypeScript 插件 SDK</td></tr>
+            <tr><td class="dim-label">运行后端</td><td>本地/Docker/SSH/Daytona/Modal/Singularity</td><td>本地/Docker/K8s</td></tr>
+            <tr><td class="dim-label">状态存储</td><td>文件系统（~/.hermes/）</td><td>SQLite/PostgreSQL/Redis（可插拔）</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- Section 4: Scenario Recommendations -->
+<section class="section" id="scenarios">
+  <div class="section-header">
+    <div class="section-label">Part 04</div>
+    <h2 class="section-title">适用场景推荐</h2>
+    <p class="section-desc">根据不同需求场景，为你推荐最合适的选择</p>
+  </div>
+
+  <div class="scenario-grid">
+    <div class="scenario-card" data-animate>
+      <span class="scenario-badge hermes">🏆 Hermes-Agent</span>
+      <div class="scenario-title">个人 AI 助手（越用越懂你）</div>
+      <div class="scenario-reason">学习闭环 + 用户建模是核心优势，Agent 能跨会话记忆偏好和项目上下文。</div>
+    </div>
+    <div class="scenario-card" data-animate>
+      <span class="scenario-badge openclaw">🏆 OpenClaw</span>
+      <div class="scenario-title">企业级自动化工作流</div>
+      <div class="scenario-reason">可编程工作流引擎 + 企业集成（Jira/Linear/Notion/Gmail），TypeScript 生态。</div>
+    </div>
+    <div class="scenario-card" data-animate>
+      <span class="scenario-badge openclaw">🏆 OpenClaw</span>
+      <div class="scenario-title">Windows 原生部署</div>
+      <div class="scenario-reason">唯一原生支持 Windows 的选择，PowerShell 一键安装。</div>
+    </div>
+    <div class="scenario-card" data-animate>
+      <span class="scenario-badge hermes">🏆 Hermes-Agent</span>
+      <div class="scenario-title">中文生态集成</div>
+      <div class="scenario-reason">原生支持钉钉、飞书、企业微信等中国平台。</div>
+    </div>
+    <div class="scenario-card" data-animate>
+      <span class="scenario-badge hermes">🏆 Hermes-Agent</span>
+      <div class="scenario-title">AI 研究 / RL 训练</div>
+      <div class="scenario-reason">内置 Atropos RL 后端 + 轨迹导出，专为 AI 研究设计。</div>
+    </div>
+    <div class="scenario-card" data-animate>
+      <span class="scenario-badge openclaw">🏆 OpenClaw</span>
+      <div class="scenario-title">开发者工具链集成</div>
+      <div class="scenario-reason">GitHub 深度集成 + TypeScript 插件 SDK，开发者友好。</div>
+    </div>
+    <div class="scenario-card" data-animate>
+      <span class="scenario-badge openclaw">🏆 OpenClaw</span>
+      <div class="scenario-title">智能家居控制</div>
+      <div class="scenario-reason">Home Assistant + Philips Hue 原生集成。</div>
+    </div>
+    <div class="scenario-card" data-animate>
+      <span class="scenario-badge both">🤝 均可</span>
+      <div class="scenario-title">隐私优先 / 完全离线</div>
+      <div class="scenario-reason">两者都支持本地模型运行，可完全断网使用。</div>
+    </div>
+    <div class="scenario-card" data-animate>
+      <span class="scenario-badge hermes">🏆 Hermes-Agent</span>
+      <div class="scenario-title">Serverless 云部署</div>
+      <div class="scenario-reason">Daytona/Modal 支持，最低成本运行。</div>
+    </div>
+    <div class="scenario-card" data-animate>
+      <span class="scenario-badge openclaw">🏆 OpenClaw</span>
+      <div class="scenario-title">Kubernetes 生产级部署</div>
+      <div class="scenario-reason">提供 Helm Charts + Terraform 模块，适合企业级 K8s 环境。</div>
+    </div>
+    <div class="scenario-card" data-animate>
+      <span class="scenario-badge hermes">🏆 Hermes-Agent</span>
+      <div class="scenario-title">移动端（Android）</div>
+      <div class="scenario-reason">Termux 专门适配，可在 Android 手机上运行。</div>
+    </div>
+  </div>
+</section>
+
+<!-- Section 5: Summary -->
+<section class="section" id="summary">
+  <div class="section-header">
+    <div class="section-label">Part 05</div>
+    <h2 class="section-title">总结建议</h2>
+    <p class="section-desc">根据你的核心需求，快速做出选择</p>
+  </div>
+
+  <div class="summary-grid">
+    <div class="summary-item" data-animate>
+      <div class="summary-icon hermes">🧠</div>
+      <div class="summary-text">需要<strong>会学习、会成长</strong>的个人 AI 助手 → <strong style="color:var(--accent-hermes)">Hermes-Agent</strong></div>
+    </div>
+    <div class="summary-item" data-animate>
+      <div class="summary-icon openclaw">🪟</div>
+      <div class="summary-text">在 <strong>Windows 上原生运行</strong> → <strong style="color:var(--accent-openclaw)">OpenClaw</strong></div>
+    </div>
+    <div class="summary-item" data-animate>
+      <div class="summary-icon openclaw">⚙️</div>
+      <div class="summary-text">构建<strong>可编程的企业自动化工作流</strong> → <strong style="color:var(--accent-openclaw)">OpenClaw</strong></div>
+    </div>
+    <div class="summary-item" data-animate>
+      <div class="summary-icon hermes">🇨🇳</div>
+      <div class="summary-text"><strong>中文平台深度集成</strong>（钉钉/飞书/企微） → <strong style="color:var(--accent-hermes)">Hermes-Agent</strong></div>
+    </div>
+    <div class="summary-item" data-animate>
+      <div class="summary-icon hermes">🧪</div>
+      <div class="summary-text"><strong>AI 研究和 RL 训练</strong> → <strong style="color:var(--accent-hermes)">Hermes-Agent</strong></div>
+    </div>
+    <div class="summary-item" data-animate>
+      <div class="summary-icon openclaw">📘</div>
+      <div class="summary-text"><strong>TypeScript 生态 + 丰富企业集成</strong> → <strong style="color:var(--accent-openclaw)">OpenClaw</strong></div>
+    </div>
+    <div class="summary-item" data-animate>
+      <div class="summary-icon openclaw">☸️</div>
+      <div class="summary-text"><strong>Kubernetes 生产级部署</strong> → <strong style="color:var(--accent-openclaw)">OpenClaw</strong></div>
+    </div>
+    <div class="summary-item" data-animate>
+      <div class="summary-icon hermes">☁️</div>
+      <div class="summary-text"><strong>最低成本 Serverless 运行</strong> → <strong style="color:var(--accent-hermes)">Hermes-Agent</strong></div>
+    </div>
+  </div>
+
+  <div class="conclusion-box">
+    <p>
+      两者并非直接竞争关系，而是<strong>互补定位</strong>：<br>
+      <span class="highlight-hermes">Hermes-Agent</span> 更像一个"有学习能力的人格化 AI 伙伴"，<br>
+      <span class="highlight-openclaw">OpenClaw</span> 更像一个"可编程的 AI 自动化基础设施"。<br><br>
+      选择取决于你的核心需求是<strong>智能成长</strong>还是<strong>流程自动化</strong>。
+    </p>
+  </div>
+</section>
+
+<!-- References -->
+<div class="references">
+  <div class="section-label">参考来源</div>
+  <ul class="ref-list">
+    <li><a href="https://hermes-agent.nousresearch.com/docs/" target="_blank">Hermes Agent 官方文档</a></li>
+    <li><a href="https://hermes-agent.nousresearch.com/docs/getting-started/installation" target="_blank">Hermes Agent 安装指南</a></li>
+    <li><a href="https://openclaw.im/" target="_blank">OpenClaw 官网</a></li>
+    <li><a href="https://openclaw.im/docs/start/getting-started" target="_blank">OpenClaw 快速开始</a></li>
+    <li><a href="https://pypi.org/project/openclaw/" target="_blank">OpenClaw PyPI</a></li>
+    <li><a href="https://blog.csdn.net/qq_73472828/article/details/160322035" target="_blank">CSDN 安装全流程</a></li>
+  </ul>
+</div>
+
+<!-- Footer -->
+<footer class="footer">
+  <p>Hermes-Agent vs OpenClaw 深度研究报告 · 2025</p>
+</footer>
+
+<!-- Back to Top -->
+<button class="back-top" id="backTop" onclick="window.scrollTo({top:0,behavior:'smooth'})" aria-label="Back to top">↑</button>
+
+<script>
+// ========== Particles ==========
+(function() {
+  const container = document.getElementById('particles');
+  for (let i = 0; i < 30; i++) {
+    const p = document.createElement('div');
+    p.className = 'particle';
+    p.style.left = Math.random() * 100 + '%';
+    p.style.animationDuration = (8 + Math.random() * 12) + 's';
+    p.style.animationDelay = Math.random() * 10 + 's';
+    p.style.width = p.style.height = (2 + Math.random() * 3) + 'px';
+    const colors = ['rgba(139,92,246,0.4)', 'rgba(245,158,11,0.3)', 'rgba(59,130,246,0.3)'];
+    p.style.background = colors[Math.floor(Math.random() * colors.length)];
+    container.appendChild(p);
+  }
+})();
+
+// ========== Navigation ==========
+const nav = document.getElementById('nav');
+const navToggle = document.getElementById('navToggle');
+const navLinks = document.getElementById('navLinks');
+
+navToggle.addEventListener('click', () => navLinks.classList.toggle('open'));
+navLinks.querySelectorAll('a').forEach(a => a.addEventListener('click', () => navLinks.classList.remove('open')));
+
+window.addEventListener('scroll', () => {
+  nav.classList.toggle('scrolled', window.scrollY > 50);
+});
+
+// ========== Progress Bar ==========
+const progressBar = document.getElementById('progressBar');
+window.addEventListener('scroll', () => {
+  const scrollTop = window.scrollY;
+  const docHeight = document.documentElement.scrollHeight - window.innerHeight;
+  progressBar.style.width = (scrollTop / docHeight * 100) + '%';
+});
+
+// ========== Back to Top ==========
+const backTop = document.getElementById('backTop');
+window.addEventListener('scroll', () => {
+  backTop.classList.toggle('visible', window.scrollY > 500);
+});
+
+// ========== Expandable Sections ==========
+function toggleExpand(btn) {
+  const content = btn.nextElementSibling;
+  const isOpen = content.classList.contains('open');
+  // Close all others in same card
+  btn.closest('.project-card').querySelectorAll('.expand-content.open').forEach(el => {
+    el.classList.remove('open');
+    el.previousElementSibling.classList.remove('active');
+  });
+  if (!isOpen) {
+    content.classList.add('open');
+    btn.classList.add('active');
+  }
+}
+
+// ========== Tab Switcher ==========
+function switchTab(e, tabId) {
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+  e.target.classList.add('active');
+  document.getElementById(tabId).classList.add('active');
+}
+
+// ========== Copy Code ==========
+function copyCode(btn) {
+  const block = btn.parentElement;
+  const text = block.textContent.replace('复制', '').trim();
+  navigator.clipboard.writeText(text).then(() => {
+    btn.textContent = '已复制 ✓';
+    setTimeout(() => btn.textContent = '复制', 2000);
+  });
+}
+
+// ========== Scroll Animations ==========
+const observer = new IntersectionObserver((entries) => {
+  entries.forEach(entry => {
+    if (entry.isIntersecting) {
+      entry.target.classList.add('visible');
+      observer.unobserve(entry.target);
+    }
+  });
+}, { threshold: 0.1, rootMargin: '0px 0px -50px 0px' });
+
+document.querySelectorAll('[data-animate]').forEach(el => observer.observe(el));
+
+// ========== Smooth scroll for anchor links ==========
+document.querySelectorAll('a[href^="#"]').forEach(anchor => {
+  anchor.addEventListener('click', function(e) {
+    e.preventDefault();
+    const target = document.querySelector(this.getAttribute('href'));
+    if (target) {
+      const offset = 80;
+      const top = target.getBoundingClientRect().top + window.scrollY - offset;
+      window.scrollTo({ top, behavior: 'smooth' });
+    }
+  });
+});
+</script>
+</body>
+</html>
